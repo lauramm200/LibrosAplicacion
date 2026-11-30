@@ -34,15 +34,4 @@
             android:textColor="@color/marron"
             android:textSize="14sp" />
     </ScrollView>
-
-    <!-- BOTON CERRAR -->
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btnCerrarPrivacidad"
-        android:layout_width="match_parent"
-        android:layout_height="52dp"
-        android:layout_marginTop="16dp"
-        android:backgroundTint="@color/naranja"
-        android:text="@string/btn_cerrar"
-        android:textColor="@color/white"
-        app:cornerRadius="16dp" />
 </LinearLayout>

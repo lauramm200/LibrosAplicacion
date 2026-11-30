@@ -1,0 +1,202 @@
+diff --git a/app/src/main/java/com/example/librosaplicacion/BusquedaLibros.kt b/app/src/main/java/com/example/librosaplicacion/BusquedaLibros.kt
+index e2428d1..a1fcf01 100644
+--- a/app/src/main/java/com/example/librosaplicacion/BusquedaLibros.kt
++++ b/app/src/main/java/com/example/librosaplicacion/BusquedaLibros.kt
+@@ -23,6 +23,7 @@ class BusquedaLibros : AppCompatActivity() {
+     private lateinit var binding: ActivityBusquedaLibrosBinding
+     private lateinit var adaptador: AdaptadorBusqueda
+     private val dao by lazy { AppDatabase.obtener(this).libroDao() }
++    private val usuario by lazy { obtenerUsuarioActual() }
+ 
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+@@ -96,7 +97,7 @@ class BusquedaLibros : AppCompatActivity() {
+     // Si el libro ya está en la biblioteca avisa; si no, abre el diálogo
+     private fun alPulsarQuiero(libro: Libro) {
+         lifecycleScope.launch {
+-            if (dao.obtener(libro.volumeId) != null) {
++            if (dao.obtener(libro.volumeId, usuario) != null) {
+                 Toast.makeText(this@BusquedaLibros, R.string.libro_ya_guardado, Toast.LENGTH_SHORT).show()
+             } else {
+                 mostrarDialogoQuiero(libro)
+@@ -117,7 +118,7 @@ class BusquedaLibros : AppCompatActivity() {
+             val interes = dialogo.ratingInteres.rating.toInt()
+ 
+             lifecycleScope.launch {
+-                dao.guardar(libro.copy(estado = Estado.QUIERO_LEER, recomendadoPor = recomendadoPor, interes = interes))
++                dao.guardar(libro.copy(usuario = usuario, estado = Estado.QUIERO_LEER, recomendadoPor = recomendadoPor, interes = interes))
+                 Toast.makeText(this@BusquedaLibros, R.string.libro_guardado, Toast.LENGTH_SHORT).show()
+                 ventana.dismiss()
+             }
+diff --git a/app/src/main/java/com/example/librosaplicacion/EstoyLeyendo.kt b/app/src/main/java/com/example/librosaplicacion/EstoyLeyendo.kt
+index 934e65d..1b4851c 100644
+--- a/app/src/main/java/com/example/librosaplicacion/EstoyLeyendo.kt
++++ b/app/src/main/java/com/example/librosaplicacion/EstoyLeyendo.kt
+@@ -28,7 +28,7 @@ class EstoyLeyendo : AppCompatActivity() {
+         binding.rvOtrosLeyendo.layoutManager = LinearLayoutManager(this)
+ 
+         lifecycleScope.launch {
+-            AppDatabase.obtener(this@EstoyLeyendo).libroDao().porEstado(Estado.LEYENDO)
++            AppDatabase.obtener(this@EstoyLeyendo).libroDao().porEstado(obtenerUsuarioActual(), Estado.LEYENDO)
+                 .collect { libros ->
+                     // El último libro que empezó a leerse (fechaInicio más reciente) va primero
+                     val leyendo = libros.sortedByDescending { it.fechaInicio ?: 0L }
+diff --git a/app/src/main/java/com/example/librosaplicacion/LeidosLibros.kt b/app/src/main/java/com/example/librosaplicacion/LeidosLibros.kt
+index 5e667f5..261c1bd 100644
+--- a/app/src/main/java/com/example/librosaplicacion/LeidosLibros.kt
++++ b/app/src/main/java/com/example/librosaplicacion/LeidosLibros.kt
+@@ -24,7 +24,7 @@ class LeidosLibros : AppCompatActivity() {
+         binding.btnPerfilHeader.setOnClickListener { abrirPerfil() }
+ 
+         lifecycleScope.launch {
+-            AppDatabase.obtener(this@LeidosLibros).libroDao().porEstado(Estado.LEIDO)
++            AppDatabase.obtener(this@LeidosLibros).libroDao().porEstado(obtenerUsuarioActual(), Estado.LEIDO)
+                 .collect { libros ->
+                     // Los terminados más recientemente, primero
+                     val leidos = libros.sortedByDescending { it.fechaFin ?: 0L }
+diff --git a/app/src/main/java/com/example/librosaplicacion/MainActivity.kt b/app/src/main/java/com/example/librosaplicacion/MainActivity.kt
+index a809daf..11c9c65 100644
+--- a/app/src/main/java/com/example/librosaplicacion/MainActivity.kt
++++ b/app/src/main/java/com/example/librosaplicacion/MainActivity.kt
+@@ -46,7 +46,7 @@ class MainActivity : AppCompatActivity() {
+ 
+         // Tarjeta "Seguir leyendo": el libro que empezó más recientemente (se oculta si no hay ninguno)
+         lifecycleScope.launch {
+-            AppDatabase.obtener(this@MainActivity).libroDao().porEstado(Estado.LEYENDO)
++            AppDatabase.obtener(this@MainActivity).libroDao().porEstado(usuario, Estado.LEYENDO)
+                 .collect { libros ->
+                     val actual = libros.maxByOrNull { it.fechaInicio ?: 0L }
+                     binding.cardSeguirLeyendo.visibility = if (actual != null) View.VISIBLE else View.GONE
+diff --git a/app/src/main/java/com/example/librosaplicacion/PerfilUser.kt b/app/src/main/java/com/example/librosaplicacion/PerfilUser.kt
+index 0065997..cadbcba 100644
+--- a/app/src/main/java/com/example/librosaplicacion/PerfilUser.kt
++++ b/app/src/main/java/com/example/librosaplicacion/PerfilUser.kt
+@@ -26,13 +26,13 @@ class PerfilUser : AppCompatActivity() {
+         ajustarBordes(binding.root)
+ 
+         // Cabecera
+-        val usuario = intent.getStringExtra("usuario") ?: ""
++        val usuario = obtenerUsuarioActual()
+         binding.tvSaludo.text = getString(R.string.saludo, usuario)
+         binding.tvLectorDesde.text = getString(R.string.lector_desde, Calendar.getInstance().get(Calendar.YEAR).toString())
+ 
+         // Las estadísticas se recalculan cada vez que cambia la tabla
+         lifecycleScope.launch {
+-            AppDatabase.obtener(this@PerfilUser).libroDao().todos().collect { mostrarEstadisticas(it) }
++            AppDatabase.obtener(this@PerfilUser).libroDao().todos(usuario).collect { mostrarEstadisticas(it) }
+         }
+     }
+ 
+diff --git a/app/src/main/java/com/example/librosaplicacion/QuieroLeer.kt b/app/src/main/java/com/example/librosaplicacion/QuieroLeer.kt
+index bd8fffd..f673358 100644
+--- a/app/src/main/java/com/example/librosaplicacion/QuieroLeer.kt
++++ b/app/src/main/java/com/example/librosaplicacion/QuieroLeer.kt
+@@ -29,7 +29,7 @@ class QuieroLeer : AppCompatActivity() {
+         binding.rvQuieroLeer.layoutManager = LinearLayoutManager(this)
+ 
+         lifecycleScope.launch {
+-            dao.porEstado(Estado.QUIERO_LEER).collect { libros ->
++            dao.porEstado(obtenerUsuarioActual(), Estado.QUIERO_LEER).collect { libros ->
+                 binding.rvQuieroLeer.adapter = AdaptadorQuiero(
+                     libros.sortedByDescending { it.interes ?: 0 }
+                 ) { empezar(it) }
+diff --git a/app/src/main/java/com/example/librosaplicacion/ValorarLibro.kt b/app/src/main/java/com/example/librosaplicacion/ValorarLibro.kt
+index 1927d45..6b89c8d 100644
+--- a/app/src/main/java/com/example/librosaplicacion/ValorarLibro.kt
++++ b/app/src/main/java/com/example/librosaplicacion/ValorarLibro.kt
+@@ -39,7 +39,7 @@ class ValorarLibro : AppCompatActivity() {
+         val volumeId = intent.getStringExtra("volumeId")
+         if (volumeId != null) {
+             lifecycleScope.launch {
+-                val libro = AppDatabase.obtener(this@ValorarLibro).libroDao().obtener(volumeId)
++                val libro = AppDatabase.obtener(this@ValorarLibro).libroDao().obtener(volumeId, obtenerUsuarioActual())
+                 val estrellas = libro?.estrellas
+                 if (libro != null && estrellas != null) {
+                     binding.ratingBar.rating = estrellas.toFloat()
+@@ -68,8 +68,10 @@ class ValorarLibro : AppCompatActivity() {
+             val dao = AppDatabase.obtener(this@ValorarLibro).libroDao()
+ 
+             // Si ya estaba en Room (venía de Leyendo o Leídos) se conservan sus datos; si viene de la búsqueda, se crea
+-            val base = dao.obtener(volumeId) ?: Libro(
++            val usuario = obtenerUsuarioActual()
++            val base = dao.obtener(volumeId, usuario) ?: Libro(
+                 volumeId = volumeId,
++                usuario = usuario,
+                 titulo = intent.getStringExtra("titulo") ?: "",
+                 autor = intent.getStringExtra("autor") ?: "",
+                 paginas = intent.getIntExtra("paginas", 0),
+diff --git a/app/src/main/java/com/example/librosaplicacion/data/AppDatabase.kt b/app/src/main/java/com/example/librosaplicacion/data/AppDatabase.kt
+index f3be073..fe03618 100644
+--- a/app/src/main/java/com/example/librosaplicacion/data/AppDatabase.kt
++++ b/app/src/main/java/com/example/librosaplicacion/data/AppDatabase.kt
+@@ -5,7 +5,7 @@ import androidx.room.Database
+ import androidx.room.Room
+ import androidx.room.RoomDatabase
+ 
+-@Database(entities = [Libro::class], version = 1, exportSchema = false)
++@Database(entities = [Libro::class], version = 2, exportSchema = false)
+ abstract class AppDatabase : RoomDatabase() {
+ 
+     abstract fun libroDao(): LibroDao
+@@ -17,7 +17,7 @@ abstract class AppDatabase : RoomDatabase() {
+             instancia ?: synchronized(this) {
+                 instancia ?: Room.databaseBuilder(
+                     context.applicationContext, AppDatabase::class.java, "biblioteca.db"
+-                ).build().also { instancia = it }
++                ).fallbackToDestructiveMigration(dropAllTables = true).build().also { instancia = it }
+             }
+     }
+ }
+\ No newline at end of file
+diff --git a/app/src/main/java/com/example/librosaplicacion/data/Libro.kt b/app/src/main/java/com/example/librosaplicacion/data/Libro.kt
+index 43373da..37542bc 100644
+--- a/app/src/main/java/com/example/librosaplicacion/data/Libro.kt
++++ b/app/src/main/java/com/example/librosaplicacion/data/Libro.kt
+@@ -1,13 +1,14 @@
+ package com.example.librosaplicacion.data
+ 
+ import androidx.room.Entity
+-import androidx.room.PrimaryKey
+ 
+ enum class Estado { QUIERO_LEER, LEYENDO, LEIDO }
+ 
+-@Entity(tableName = "libros")
++// Clave compuesta: el mismo libro puede estar guardado por varios usuarios
++@Entity(tableName = "libros", primaryKeys = ["volumeId", "usuario"])
+ data class Libro(
+-    @PrimaryKey val volumeId: String,
++    val volumeId: String,
++    val usuario: String = "",   // Dueño del registro (nombre con el que inició sesión)
+     val titulo: String,
+     val autor: String,
+     val paginas: Int,
+diff --git a/app/src/main/java/com/example/librosaplicacion/data/LibroDao.kt b/app/src/main/java/com/example/librosaplicacion/data/LibroDao.kt
+index 5f2274d..bb032c1 100644
+--- a/app/src/main/java/com/example/librosaplicacion/data/LibroDao.kt
++++ b/app/src/main/java/com/example/librosaplicacion/data/LibroDao.kt
+@@ -14,16 +14,16 @@ interface LibroDao {
+     @Insert(onConflict = OnConflictStrategy.REPLACE)
+     suspend fun guardar(libro: Libro)
+ 
+-    @Query("SELECT * FROM libros WHERE estado = :estado ORDER BY interes DESC, fechaInicio DESC, fechaFin DESC")
+-    fun porEstado(estado: Estado): Flow<List<Libro>>
++    @Query("SELECT * FROM libros WHERE usuario = :usuario AND estado = :estado ORDER BY interes DESC, fechaInicio DESC, fechaFin DESC")
++    fun porEstado(usuario: String, estado: Estado): Flow<List<Libro>>
+ 
+-    @Query("SELECT strftime('%Y-%m', fechaFin / 1000, 'unixepoch') AS mes, SUM(paginas) AS paginas FROM libros WHERE estado = 'LEIDO' GROUP BY mes ORDER BY mes")
+-    fun paginasPorMes(): Flow<List<PaginasMes>>
++    @Query("SELECT strftime('%Y-%m', fechaFin / 1000, 'unixepoch') AS mes, SUM(paginas) AS paginas FROM libros WHERE usuario = :usuario AND estado = 'LEIDO' GROUP BY mes ORDER BY mes")
++    fun paginasPorMes(usuario: String): Flow<List<PaginasMes>>
+ 
+-    @Query("SELECT * FROM libros WHERE volumeId = :volumeId")
+-    suspend fun obtener(volumeId: String): Libro?
++    @Query("SELECT * FROM libros WHERE volumeId = :volumeId AND usuario = :usuario")
++    suspend fun obtener(volumeId: String, usuario: String): Libro?
+ 
+-    @Query("SELECT * FROM libros")
+-    fun todos(): Flow<List<Libro>>
++    @Query("SELECT * FROM libros WHERE usuario = :usuario")
++    fun todos(usuario: String): Flow<List<Libro>>
+ 
+ }
+\ No newline at end of file
